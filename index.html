@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>Зв'язок</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<style>
+:root{--bg:#0f172a;--panel:#1e293b;--line:#334155;--tx:#e2e8f0;--mut:#94a3b8;--me:#2563eb;--them:#334155;--ok:#22c55e;--warn:#eab308;--off:#64748b;--bad:#ef4444}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+.hidden{display:none!important}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:900px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line);padding-top:max(10px,env(safe-area-inset-top))}
+.peer{display:flex;align-items:center;gap:10px;min-width:0}
+.dot{width:16px;height:16px;border-radius:50%;flex:none;background:var(--off);box-shadow:0 0 0 3px #0003}
+.dot.active{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.dot.open,.dot.bg{background:var(--warn)}
+.pname{font-weight:700;font-size:20px}
+.pstatus{font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hright{display:flex;align-items:center;gap:6px;flex:none}
+.hright button{background:#0000;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:20px}
+#net{font-size:12px;color:var(--mut);margin-right:4px}
+#net.on{color:var(--ok)}#net.offl{color:var(--bad)}
+.banner{background:#1d4ed8;color:#fff;padding:10px 12px;text-align:center;cursor:pointer;font-size:16px}
+.banner.warn{background:#a16207}
+.tabs{display:flex;background:var(--panel);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;background:none;border:0;padding:10px 4px;border-bottom:3px solid #0000;color:var(--mut);font-size:17px}
+.tabs button.on{color:var(--tx);border-bottom-color:var(--me)}
+.tabs b{background:var(--bad);color:#fff;border-radius:10px;padding:0 7px;font-size:13px;margin-left:4px}
+.tabs b:empty{display:none}
+main{flex:1;min-height:0;display:flex}
+.tab{display:none;flex:1;flex-direction:column;min-height:0}
+.tab.on{display:flex}
+#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.day{align-self:center;font-size:13px;color:var(--mut);background:var(--panel);padding:2px 10px;border-radius:10px;margin:8px 0}
+.msg{max-width:80%;padding:8px 12px;border-radius:16px;word-wrap:break-word}
+.msg.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:4px}
+.msg.them{align-self:flex-start;background:var(--them);border-bottom-left-radius:4px}
+.msg.buzz{background:#b45309}
+.mtext{white-space:pre-wrap}
+.mtime{font-size:12px;opacity:.7;text-align:right;margin-top:2px}
+#typing{font-size:14px;color:var(--mut);padding:0 14px;height:20px}
+form.send{display:flex;gap:8px;padding:8px 10px;background:var(--panel);border-top:1px solid var(--line);padding-bottom:max(8px,env(safe-area-inset-bottom))}
+textarea{flex:1;resize:none;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font:inherit;max-height:160px}
+form.send button,.addForm button{background:var(--me);border:0;border-radius:14px;padding:0 18px;font-size:20px;color:#fff}
+.addForm{display:flex;gap:8px;padding:10px}
+.addForm button{font-size:16px}
+.list{flex:1;overflow-y:auto;padding:0 10px 10px;display:flex;flex-direction:column;gap:8px}
+.item{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.item input[type=checkbox]{width:24px;height:24px;margin-top:2px;flex:none}
+.item.done .itext{text-decoration:line-through;opacity:.55}
+.ibody{flex:1;min-width:0}
+.itext{white-space:pre-wrap;word-wrap:break-word}
+.imeta{font-size:12px;color:var(--mut);margin-top:4px}
+.iact{display:flex;gap:4px}
+.iact button{background:none;border:0;font-size:18px;padding:2px 4px;opacity:.7}
+.empty{color:var(--mut);text-align:center;margin:30px 0}
+.flash{animation:fl .4s 6 alternate}
+@keyframes fl{to{background:#b45309}}
+/* setup & settings */
+.card{max-width:560px;margin:24px auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card h1{margin:0 0 6px;font-size:24px}.card h2{font-size:18px;margin:18px 0 6px}
+.card p{color:var(--mut);font-size:15px;margin:6px 0}
+.card label{display:block;font-size:15px;color:var(--mut);margin-top:10px}
+.card input[type=text]{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.btn{display:inline-block;background:var(--me);border:0;border-radius:12px;padding:10px 16px;color:#fff;margin-top:12px}
+.btn.sec{background:#334155}.btn.danger{background:#7f1d1d}
+.linkbox{display:flex;gap:6px;margin-top:6px}
+.linkbox input{flex:1;font-size:13px!important}
+.linkbox button{background:#334155;border:0;border-radius:10px;padding:0 12px;color:#fff}
+.modal{position:fixed;inset:0;background:#000a;overflow-y:auto;z-index:10;padding:10px}
+code{background:var(--bg);padding:1px 6px;border-radius:6px;font-size:14px}
+</style>
+</head>
+<body>
+
+<!-- ПЕРШЕ НАЛАШТУВАННЯ -->
+<div id="setup" class="hidden">
+  <div class="card">
+    <h1>Зв'язок 💬</h1>
+    <p>Прямий канал зв'язку на двох. Повідомлення шифруються на пристрої, сторонні їх не прочитають.</p>
+    <label>Твоє ім'я (як тебе бачитиме співрозмовник)</label>
+    <input type="text" id="sMe" value="Я">
+    <label>Ім'я співрозмовника</label>
+    <input type="text" id="sPeer" value="Мама">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" id="sPush" checked style="width:20px;height:20px"> Пуш на МІЙ телефон через застосунок ntfy</label>
+    <button class="btn" id="sCreate">Створити канал</button>
+    <div id="sResult" class="hidden">
+      <h2>1. Посилання для тебе (телефон)</h2>
+      <div class="linkbox"><input type="text" id="lMe" readonly><button data-copy="lMe">Копіювати</button></div>
+      <h2>2. Посилання для співрозмовника (ноутбук)</h2>
+      <div class="linkbox"><input type="text" id="lPeer" readonly><button data-copy="lPeer">Копіювати</button></div>
+      <p>Це посилання встав у <code>Zvyazok.bat</code> на ноутбуці.</p>
+      <div id="sNtfy" class="hidden"><h2>3. Пуш (ntfy)</h2><p>У застосунку ntfy на телефоні підпишись на тему:</p>
+        <div class="linkbox"><input type="text" id="lTopic" readonly><button data-copy="lTopic">Копіювати</button></div></div>
+      <p>⚠️ Посилання — це ключ від каналу. Не викладай його в загальні чати.</p>
+      <button class="btn" id="sOpen">Відкрити чат на цьому пристрої</button>
+    </div>
+  </div>
+</div>
+
+<!-- ЗАСТОСУНОК -->
+<div id="app" class="hidden">
+  <header>
+    <div class="peer">
+      <span id="dot" class="dot"></span>
+      <div style="min-width:0"><div id="peerName" class="pname"></div><div id="peerStatus" class="pstatus">…</div></div>
+    </div>
+    <div class="hright">
+      <span id="net">…</span>
+      <button id="buzzBtn" title="Покликати (гучний сигнал)">🔔</button>
+      <button id="gearBtn" title="Налаштування">⚙️</button>
+    </div>
+  </header>
+  <div id="banners"></div>
+  <nav class="tabs">
+    <button data-tab="chat" class="on">💬 Чат<b id="badge-chat"></b></button>
+    <button data-tab="notes">📝 Замітки<b id="badge-notes"></b></button>
+    <button data-tab="ideas">💡 Ідеї<b id="badge-ideas"></b></button>
+  </nav>
+  <main>
+    <section id="tab-chat" class="tab on">
+      <div id="msgs"></div>
+      <div id="typing"></div>
+      <form class="send" id="sendForm"><textarea id="input" rows="1" placeholder="Написати…"></textarea><button type="submit" title="Надіслати">➤</button></form>
+    </section>
+    <section id="tab-notes" class="tab">
+      <form class="addForm" data-kind="notes"><textarea rows="2" placeholder="Нова замітка…"></textarea><button type="submit">Додати</button></form>
+      <div class="list" id="list-notes"></div>
+    </section>
+    <section id="tab-ideas" class="tab">
+      <form class="addForm" data-kind="ideas"><textarea rows="2" placeholder="Нова ідея / справа…"></textarea><button type="submit">Додати</button></form>
+      <div class="list" id="list-ideas"></div>
+    </section>
+  </main>
+</div>
+
+<!-- НАЛАШТУВАННЯ -->
+<div id="settings" class="modal hidden">
+  <div class="card">
+    <h1>Налаштування</h1>
+    <p id="setInfo"></p>
+    <h2>Посилання для іншого пристрою</h2>
+    <div class="linkbox"><input type="text" id="setPeerLink" readonly><button data-copy="setPeerLink">Копіювати</button></div>
+    <div id="setNtfyWrap" class="hidden"><h2>Тема ntfy для пушів на цей пристрій</h2>
+      <div class="linkbox"><input type="text" id="setTopic" readonly><button data-copy="setTopic">Копіювати</button></div></div>
+    <button class="btn sec" id="setNotif">🔔 Дозволити сповіщення</button>
+    <button class="btn sec" id="setTest">🔊 Перевірити звук</button>
+    <br><button class="btn danger" id="setReset">Відв'язати цей пристрій</button>
+    <button class="btn" id="setClose">Закрити</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ====== Налаштування ====== */
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';   // публічний MQTT-брокер (дані зашифровані)
+const NTFY   = 'https://ntfy.sh/';
+const MAX_MSGS = 500;
+const STALE_MS = 75000;      // без «пульсу» довше — вважаємо, що не на зв'язку
+const HEARTBEAT_MS = 25000;
+
+const $ = s => document.querySelector(s);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const BASE = location.href.split('#')[0];
+const isTouch = matchMedia('(pointer:coarse)').matches;
+
+/* ====== base64 / crypto ====== */
+function b64(buf){const b=new Uint8Array(buf);let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s);}
+function unb64(s){const bin=atob(s);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b;}
+const toUrl = s => s.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const fromUrl = s => { s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return s; };
+async function shaHex(s){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
+let KEY=null;
+async function encrypt(obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},KEY,enc.encode(JSON.stringify(obj)));return b64(iv)+'.'+b64(ct);}
+async function decrypt(str){const [iv,ct]=str.split('.');const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},KEY,unb64(ct));return JSON.parse(dec.decode(pt));}
+const rid = () => toUrl(b64(crypto.getRandomValues(new Uint8Array(9))));
+
+/* ====== Конфіг (з посилання або збережений) ====== */
+function encodeCfg(c){return toUrl(b64(enc.encode(JSON.stringify(c))));}
+function decodeCfg(s){return JSON.parse(dec.decode(unb64(fromUrl(s))));}
+function peerCfgOf(c){return {s:c.s,id:c.id==='a'?'b':'a',me:c.peer,peer:c.me,pushTo:c.pushMine||'',pushMine:c.pushTo||''};}
+function linkOf(c){return BASE+'#c='+encodeCfg(c);}
+
+let CFG=null;
+(function loadCfg(){
+  const m=location.hash.match(/c=([A-Za-z0-9_-]+)/);
+  if(m){try{CFG=decodeCfg(m[1]);localStorage.setItem('v7zv:cfg',JSON.stringify(CFG));history.replaceState(null,'',BASE);}catch(e){alert('Посилання пошкоджене');}}
+  if(!CFG){try{CFG=JSON.parse(localStorage.getItem('v7zv:cfg'));}catch(e){}}
+})();
+
+/* ====== Утиліти ====== */
+const pad=n=>String(n).padStart(2,'0');
+const fmtT=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes());};
+function fmtDay(t){const d=new Date(t),n=new Date();const y=new Date(n);y.setDate(n.getDate()-1);
+  if(d.toDateString()===n.toDateString())return 'Сьогодні';if(d.toDateString()===y.toDateString())return 'Вчора';
+  return d.toLocaleDateString('uk-UA',{day:'numeric',month:'long'});}
+const fmtDT=t=>fmtDay(t)+' '+fmtT(t);
+function debounce(fn,ms){let h;return (...a)=>{clearTimeout(h);h=setTimeout(()=>fn(...a),ms);};}
+function copyFrom(id){const el=document.getElementById(id);el.select();navigator.clipboard?.writeText(el.value).catch(()=>document.execCommand('copy'));}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(b){copyFrom(b.dataset.copy);const o=b.textContent;b.textContent='✓';setTimeout(()=>b.textContent=o,1200);}});
+
+/* ====== Екран першого налаштування ====== */
+function showSetup(){
+  $('#setup').classList.remove('hidden');
+  if(!window.isSecureContext||!crypto.subtle){$('#setup .card').insertAdjacentHTML('afterbegin','<p style="color:#f87171">Потрібне HTTPS-посилання (або відкриття файлу локально). По http шифрування недоступне.</p>');}
+  let made=null;
+  $('#sCreate').onclick=async()=>{
+    const s=toUrl(b64(crypto.getRandomValues(new Uint8Array(18))));
+    const topic=$('#sPush').checked?'v7zv-'+(await shaHex('n:'+s)).slice(0,20):'';
+    made={s,id:'a',me:$('#sMe').value.trim()||'Я',peer:$('#sPeer').value.trim()||'Мама',pushTo:'',pushMine:topic};
+    $('#lMe').value=linkOf(made);$('#lPeer').value=linkOf(peerCfgOf(made));
+    $('#lTopic').value=topic;$('#sNtfy').classList.toggle('hidden',!topic);
+    $('#sResult').classList.remove('hidden');
+  };
+  $('#sOpen').onclick=()=>{if(!made)return;localStorage.setItem('v7zv:cfg',JSON.stringify(made));location.reload();};
+}
+
+/* ====== Дані ====== */
+let T='', DKEY='', db=null;
+function loadDb(){try{db=JSON.parse(localStorage.getItem(DKEY));}catch(e){}
+  db=Object.assign({msgs:[],notes:{},ideas:{},myRead:0,peerRead:0,lastSeen:0},db||{});}
+const save=debounce(()=>{try{localStorage.setItem(DKEY,JSON.stringify(db));}catch(e){}},300);
+const nameOf=id=>id===CFG.id?CFG.me:CFG.peer;
+const PEER=()=>CFG.id==='a'?'b':'a';
+
+function addMsgs(list){
+  const have=new Set(db.msgs.map(m=>m.id));const added=[];
+  for(const m of list||[]){if(m&&m.id&&!have.has(m.id)){have.add(m.id);db.msgs.push(m);added.push(m);}}
+  if(added.length){db.msgs.sort((a,b)=>a.t-b.t);if(db.msgs.length>MAX_MSGS)db.msgs=db.msgs.slice(-MAX_MSGS);save();}
+  return added;
+}
+function mergeItems(kind,inc){
+  let changed=false;inc=inc||{};
+  for(const id in inc){const l=db[kind][id],r=inc[id];if(!l||r.u>l.u){db[kind][id]=r;changed=true;}}
+  const missing=Object.keys(db[kind]).some(id=>!inc[id]||db[kind][id].u>inc[id].u);
+  if(changed)save();
+  return {changed,missing};
+}
+
+/* ====== MQTT ====== */
+let client=null, gotLog=false, gotState=false;
+async function pub(sub,obj,opt={}){if(!client)return;const p=await encrypt(obj);client.publish(T+'/'+sub,p,{qos:opt.qos??1,retain:!!opt.retain});}
+const publishLog=debounce(()=>pub('log',{msgs:db.msgs},{retain:true}),1200+Math.random()*800);
+const publishState=debounce(()=>pub('state',{notes:db.notes,ideas:db.ideas},{retain:true}),500+Math.random()*500);
+
+async function connect(){
+  if(typeof mqtt==='undefined'){setNet('offl','бібліотека не завантажилась');setTimeout(()=>location.reload(),15000);return;}
+  const will=await encrypt({s:'off',t:Date.now()});
+  client=mqtt.connect(BROKER,{clientId:'v7zv_'+CFG.id+'_'+rid(),clean:true,keepalive:30,reconnectPeriod:3000,connectTimeout:10000,
+    will:{topic:T+'/p/'+CFG.id,payload:will,qos:1,retain:true}});
+  client.on('connect',()=>{
+    setNet('on','онлайн');
+    client.subscribe(T+'/#',{qos:1});
+    sendPresence(true);
+    if(db.myRead)pub('r/'+CFG.id,{t:db.myRead},{retain:true});
+    gotLog=gotState=false;
+    setTimeout(()=>{if(!gotLog&&db.msgs.length)publishLog();if(!gotState&&(Object.keys(db.notes).length||Object.keys(db.ideas).length))publishState();},3000);
+  });
+  client.on('reconnect',()=>setNet('','підключення…'));
+  client.on('offline',()=>setNet('offl','немає зв\'язку'));
+  client.on('close',()=>setNet('offl','немає зв\'язку'));
+  client.on('error',()=>{});
+  let q=Promise.resolve();
+  client.on('message',(topic,payload)=>{q=q.then(()=>handle(topic,payload.toString())).catch(()=>{});});
+}
+async function handle(topic,str){
+  if(!str)return;
+  let d;try{d=await decrypt(str);}catch(e){return;}
+  const sub=topic.slice(T.length+1);
+  if(sub==='m'){const a=addMsgs([d]);if(a.length)onNewMsgs(a);}
+  else if(sub==='log'){gotLog=true;const inc=d.msgs||[];const a=addMsgs(inc);if(a.length)onNewMsgs(a);
+    const ids=new Set(inc.map(m=>m.id));if(db.msgs.some(m=>!ids.has(m.id)))publishLog();}
+  else if(sub==='state'){gotState=true;
+    for(const k of ['notes','ideas']){const r=mergeItems(k,d[k]);if(r.changed){renderList(k);if(curTab!==k)$('#badge-'+k).textContent='•';}if(r.missing)publishState();}}
+  else if(sub==='p/'+PEER())onPresence(d);
+  else if(sub==='r/'+PEER()){if(d.t>db.peerRead){db.peerRead=d.t;save();renderChat();}}
+  else if(sub==='ty/'+PEER()){typingUntil=Date.now()+4000;renderTyping();}
+}
+
+/* ====== Присутність ====== */
+let pres=null, myLast='', typingUntil=0;
+function myState(){if(document.visibilityState!=='visible')return 'bg';return document.hasFocus()?'active':'open';}
+function sendPresence(force){const s=myState();if(!force&&s===myLast)return;myLast=s;pub('p/'+CFG.id,{s,t:Date.now()},{retain:true});}
+function startPresenceLoop(){
+  ['visibilitychange','focus','blur'].forEach(ev=>(ev==='visibilitychange'?document:window).addEventListener(ev,()=>{sendPresence();markRead();renderBadge();if(myState()==='active')stopBlink();}));
+  setInterval(()=>sendPresence(true),HEARTBEAT_MS);
+  setInterval(()=>{renderPresence();renderTyping();},5000);
+  addEventListener('pagehide',()=>{try{pub('p/'+CFG.id,{s:'off',t:Date.now()},{retain:true});}catch(e){}});
+}
+function onPresence(d){
+  let recv=Date.now();
+  if(d.s!=='off'&&Math.abs(Date.now()-d.t)>180000)recv=Date.now()-STALE_MS-1; // старий «завислий» статус
+  pres={s:d.s,t:d.t,recv};
+  if(d.s!=='off'&&recv>Date.now()-STALE_MS){db.lastSeen=recv;save();}
+  renderPresence();
+}
+function peerState(){if(!pres||pres.s==='off')return 'off';if(Date.now()-pres.recv>STALE_MS)return 'off';return pres.s;}
+function renderPresence(){
+  const s=peerState();
+  if(s!=='off'&&pres){db.lastSeen=Date.now();save();}
+  const txt={active:'зараз у вікні чату',open:'вікно відкрите, але не в фокусі',bg:'вікно згорнуте / у фоні',
+    off:'не на зв\'язку'+(db.lastSeen?' · востаннє '+fmtDT(db.lastSeen).toLowerCase():'')}[s];
+  $('#dot').className='dot '+s;$('#peerStatus').textContent=txt;
+}
+function setNet(cls,t){const n=$('#net');n.className=cls;n.textContent='● '+t;}
+
+/* ====== Чат ====== */
+let curTab='chat', forceScroll=true, booted=false;
+function renderChat(){
+  const box=$('#msgs');const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<100;
+  box.innerHTML='';let lastDay='';
+  if(!db.msgs.length)box.innerHTML='<div class="empty">Напишіть перше повідомлення 🙂</div>';
+  for(const m of db.msgs){
+    const day=fmtDay(m.t);if(day!==lastDay){lastDay=day;const s=document.createElement('div');s.className='day';s.textContent=day;box.append(s);}
+    const mine=m.from===CFG.id;
+    const b=document.createElement('div');b.className='msg '+(mine?'me':'them')+(m.k==='buzz'?' buzz':'');
+    const tx=document.createElement('div');tx.className='mtext';tx.textContent=m.text;
+    const mt=document.createElement('div');mt.className='mtime';mt.textContent=fmtT(m.t)+(mine?(m.t<=db.peerRead?' ✓✓':' ✓'):'');
+    b.append(tx,mt);box.append(b);
+  }
+  if(atBottom||forceScroll){box.scrollTop=box.scrollHeight;forceScroll=false;}
+  renderBadge();
+}
+function renderBadge(){const n=db.msgs.filter(m=>m.from!==CFG.id&&m.t>db.myRead).length;$('#badge-chat').textContent=(n&&(curTab!=='chat'||myState()!=='active'))?n:'';
+  document.title=(n?'('+n+') ':'')+'Зв\'язок · '+CFG.peer;}
+function renderTyping(){$('#typing').textContent=Date.now()<typingUntil?CFG.peer+' друкує…':'';}
+const markRead=()=>{
+  if(!db||myState()!=='active'||curTab!=='chat')return;
+  const last=[...db.msgs].reverse().find(m=>m.from!==CFG.id);
+  if(last&&last.t>db.myRead){db.myRead=last.t;save();pub('r/'+CFG.id,{t:db.myRead},{retain:true});renderBadge();}
+};
+function onNewMsgs(added){
+  if(added.some(m=>m.from!==CFG.id)){typingUntil=0;renderTyping();}
+  renderChat();markRead();
+  if(!booted)return;
+  const fromPeer=added.filter(m=>m.from!==CFG.id&&m.t>db.myRead);
+  if(!fromPeer.length)return;
+  const buzz=fromPeer.find(m=>m.k==='buzz'&&Date.now()-m.t<120000);
+  if(buzz){alarm();notify('🔔 '+CFG.peer+' кличе тебе!','Відкрий чат',true);document.body.classList.add('flash');setTimeout(()=>document.body.classList.remove('flash'),2500);}
+  else{const last=fromPeer[fromPeer.length-1];beep();notify(CFG.peer,last.text.slice(0,140),false);}
+}
+function sendMsg(text,k){
+  const m={id:rid(),from:CFG.id,text,t:Date.now()};if(k)m.k=k;
+  addMsgs([m]);forceScroll=true;renderChat();
+  pub('m',m);publishLog();
+  if(k==='buzz')push(CFG.me+' кличе тебе! 🔔',true);
+  else if(peerState()!=='active')push(CFG.me+': нове повідомлення',false);
+}
+$('#sendForm').onsubmit=e=>{e.preventDefault();const v=$('#input').value.trim();if(!v)return;sendMsg(v);$('#input').value='';autoGrow();$('#input').focus();};
+$('#input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!isTouch){e.preventDefault();$('#sendForm').requestSubmit();}});
+let lastTyping=0;
+function autoGrow(){const t=$('#input');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,160)+'px';}
+$('#input').addEventListener('input',()=>{autoGrow();if(Date.now()-lastTyping>2500){lastTyping=Date.now();pub('ty/'+CFG.id,{t:lastTyping},{qos:0});}});
+let lastBuzz=0;
+$('#buzzBtn').onclick=()=>{if(Date.now()-lastBuzz<10000){alert('Зачекай кілька секунд 🙂');return;}
+  if(!confirm('Подати гучний сигнал для «'+CFG.peer+'»?'))return;lastBuzz=Date.now();sendMsg('🔔 Покликав(ла) тебе','buzz');};
+
+/* ====== Замітки та ідеї ====== */
+function renderList(kind){
+  const box=$('#list-'+kind);
+  const items=Object.values(db[kind]).filter(i=>!i.del).sort((a,b)=>kind==='ideas'?((a.done?1:0)-(b.done?1:0))||(b.c-a.c):b.c-a.c);
+  box.innerHTML='';
+  if(!items.length){box.innerHTML='<div class="empty">Поки порожньо</div>';return;}
+  for(const it of items){
+    const el=document.createElement('div');el.className='item'+(it.done?' done':'');
+    if(kind==='ideas'){const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!it.done;cb.onchange=()=>updItem(kind,it.id,{done:cb.checked});el.append(cb);}
+    const body=document.createElement('div');body.className='ibody';
+    const tx=document.createElement('div');tx.className='itext';tx.textContent=it.text;
+    const meta=document.createElement('div');meta.className='imeta';meta.textContent=nameOf(it.by)+' · '+fmtDT(it.c)+(it.u-it.c>2000?' · змінено':'');
+    body.append(tx,meta);
+    const act=document.createElement('div');act.className='iact';
+    const be=document.createElement('button');be.textContent='✏️';be.title='Редагувати';
+    be.onclick=()=>{const v=prompt('Редагувати:',it.text);if(v!==null&&v.trim())updItem(kind,it.id,{text:v.trim()});};
+    const bd=document.createElement('button');bd.textContent='🗑';bd.title='Видалити';
+    bd.onclick=()=>{if(confirm('Видалити цей запис?'))updItem(kind,it.id,{del:true});};
+    act.append(be,bd);el.append(body,act);box.append(el);
+  }
+}
+function updItem(kind,id,patch){Object.assign(db[kind][id],patch,{u:Date.now()});save();renderList(kind);publishState();}
+document.querySelectorAll('.addForm').forEach(f=>f.onsubmit=e=>{e.preventDefault();const ta=f.querySelector('textarea');const v=ta.value.trim();if(!v)return;
+  const kind=f.dataset.kind;const now=Date.now();const id=rid();db[kind][id]={id,text:v,by:CFG.id,c:now,u:now};
+  if(kind==='ideas')db[kind][id].done=false;ta.value='';save();renderList(kind);publishState();});
+
+/* ====== Вкладки ====== */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  curTab=b.dataset.tab;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='tab-'+curTab));
+  if(curTab!=='chat')$('#badge-'+curTab).textContent='';
+  if(curTab==='chat'){forceScroll=true;renderChat();markRead();}
+});
+
+/* ====== Звук, сповіщення, пуш ====== */
+let actx=null;
+function audio(){if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx;}
+function tone(f,st,dur,vol){try{const a=audio(),o=a.createOscillator(),g=a.createGain(),t0=a.currentTime+st;
+  o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+  o.connect(g).connect(a.destination);o.start(t0);o.stop(t0+dur+0.05);}catch(e){}}
+function beep(){tone(880,0,0.15,0.35);tone(1320,0.18,0.22,0.35);navigator.vibrate?.(150);}
+function alarm(){for(let i=0;i<6;i++){tone(988,i*0.5,0.22,0.8);tone(740,i*0.5+0.25,0.22,0.8);}navigator.vibrate?.([400,150,400,150,800]);}
+let blinkH=null;
+function blink(t){if(blinkH)return;let on=false;blinkH=setInterval(()=>{on=!on;document.title=on?'💬 '+t:'Зв\'язок';},900);}
+function stopBlink(){if(blinkH){clearInterval(blinkH);blinkH=null;renderBadge();}}
+function notify(title,body,urgent){
+  if(myState()==='active')return;
+  blink(title);
+  if(!('Notification' in window)||Notification.permission!=='granted')return;
+  const o={body,tag:'v7zv',renotify:true,requireInteraction:!!urgent,icon:'icon-192.png'};
+  try{const n=new Notification(title,o);n.onclick=()=>{window.focus();n.close();};}
+  catch(e){navigator.serviceWorker?.ready.then(r=>r.showNotification(title,o)).catch(()=>{});}
+}
+let lastPush=0;
+function push(text,urgent){
+  if(!CFG.pushTo)return;const now=Date.now();if(!urgent&&now-lastPush<45000)return;lastPush=now;
+  const h={'Priority':urgent?'urgent':'high','Tags':urgent?'bell':'speech_balloon'};if(BASE.startsWith('https'))h['Click']=BASE;
+  fetch(NTFY+CFG.pushTo,{method:'POST',body:text,headers:h}).catch(()=>{});
+}
+
+/* ====== Банери ====== */
+function banners(){
+  const box=$('#banners');box.innerHTML='';
+  const add=(t,fn,cls)=>{const d=document.createElement('div');d.className='banner '+(cls||'');d.textContent=t;d.onclick=fn;box.append(d);};
+  if(actx&&actx.state!=='running')add('🔈 Натисніть тут, щоб увімкнути звук',()=>{audio().resume().then(banners);beep();});
+  if('Notification' in window&&Notification.permission==='default')add('🔔 Натисніть, щоб дозволити сповіщення',askNotif,'warn');
+}
+function askNotif(){Notification.requestPermission().then(banners);}
+addEventListener('pointerdown',()=>{if(actx&&actx.state!=='running')actx.resume().then(banners);},{passive:true});
+
+/* ====== Налаштування ====== */
+$('#gearBtn').onclick=()=>{
+  $('#setInfo').textContent='Цей пристрій: «'+CFG.me+'». Співрозмовник: «'+CFG.peer+'».';
+  $('#setPeerLink').value=linkOf(peerCfgOf(CFG));
+  $('#setTopic').value=CFG.pushMine||'';$('#setNtfyWrap').classList.toggle('hidden',!CFG.pushMine);
+  $('#settings').classList.remove('hidden');
+};
+$('#setClose').onclick=()=>$('#settings').classList.add('hidden');
+$('#setNotif').onclick=askNotif;
+$('#setTest').onclick=()=>{audio();beep();setTimeout(alarm,600);};
+$('#setReset').onclick=()=>{if(confirm('Відв\'язати цей пристрій від каналу? Історія на пристрої залишиться, але щоб повернутись, знадобиться посилання.')){localStorage.removeItem('v7zv:cfg');location.href=BASE;}};
+
+/* ====== Старт ====== */
+addEventListener('hashchange',()=>{if(/c=/.test(location.hash))location.reload();});
+async function boot(){
+  if(!CFG){showSetup();return;}
+  if(!crypto.subtle){document.body.innerHTML='<div class="card"><h1>Потрібне HTTPS</h1><p>Відкрийте сторінку за https-адресою або як локальний файл.</p></div>';return;}
+  const h=await shaHex('t:'+CFG.s);T='v7zv/'+h.slice(0,32);DKEY='v7zv:data:'+h.slice(0,16);
+  KEY=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode('k:'+CFG.s)),{name:'AES-GCM'},false,['encrypt','decrypt']);
+  loadDb();
+  $('#peerName').textContent=CFG.peer;$('#input').placeholder='Написати для «'+CFG.peer+'»…';
+  $('#app').classList.remove('hidden');
+  renderChat();renderList('notes');renderList('ideas');renderPresence();startPresenceLoop();
+  try{audio();}catch(e){}
+  setTimeout(banners,400);
+  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  booted=true;
+  connect();
+}
+boot();
+</script>
+</body>
+</html>
